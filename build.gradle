@@ -11,10 +11,15 @@ plugins {
 
 
 group = 'com.msdoggirl.cyberwareplus'
-version = '1.0.0'
+version = modVersion
 archivesBaseName = 'cyberwareplus'
 
 java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+
+// ForgeGradle 6 defaults this task to project.file("build/natives").
+tasks.named('extractNatives') {
+    output.set(project.layout.buildDirectory.dir('natives'))
+}
 
 mixin {
     add sourceSets.main, "mixins.cyberwareplus.refmap.json"
@@ -33,7 +38,7 @@ minecraft {
             property 'forge.logging.markers', 'REGISTRIES'
             property 'forge.logging.console.level', 'debug'
             property 'mixin.env.remapRefMap', 'true'
-            property 'mixin.env.refMapRemappingFile', "${projectDir}/build/createSrgToMcp/output.srg"
+            property 'mixin.env.refMapRemappingFile', project.layout.buildDirectory.file('createSrgToMcp/output.srg').get().asFile.absolutePath
             mods { cyberwareplus { source sourceSets.main } }
         }
         server {
@@ -41,7 +46,7 @@ minecraft {
             property 'forge.logging.markers', 'REGISTRIES'
             property 'forge.logging.console.level', 'debug'
             property 'mixin.env.remapRefMap', 'true'
-            property 'mixin.env.refMapRemappingFile', "${projectDir}/build/createSrgToMcp/output.srg"
+            property 'mixin.env.refMapRemappingFile', project.layout.buildDirectory.file('createSrgToMcp/output.srg').get().asFile.absolutePath
             mods { cyberwareplus { source sourceSets.main } }
         }
         data {
@@ -62,11 +67,11 @@ repositories {
 }
 
 dependencies {
-    minecraft 'net.minecraftforge:forge:1.20.1-47.4.0:mapped_parchment_2023.09.03-1.20.1'
+    minecraft 'net.minecraftforge:forge:1.20.1-47.4.0'
     annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
-    implementation fg.deobf("curse.maven:cyberware-reforged-1401640:8369899")
+    implementation fg.deobf("curse.maven:cyberware-reforged-1401640:8531886")
     //implementation fg.deobf("curse.maven:epic-fight-mod-405076:7213635")
-    implementation fg.deobf("curse.maven:dglib-1452161:7724725")
+    implementation fg.deobf("curse.maven:dglib-1452161:9934119")
 }
 
 
@@ -79,5 +84,11 @@ jar {
             'Implementation-Version'  : version,
             'Implementation-Vendor'   : 'MsDogGirl'
         )
+    }
+}
+processResources {
+    inputs.property('modVersion', project.version)
+    filesMatching('META-INF/mods.toml') {
+        expand(modVersion: project.version)
     }
 }

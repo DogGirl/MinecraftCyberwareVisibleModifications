@@ -1,63 +1,72 @@
 package com.msdoggirl.cyberwareplus;
 
-import com.msdoggirl.cyberwareplus.config.CyberwarePlusConfig;
-import com.msdoggirl.dglib.api.ColoredSkinGlowLayerAPI;
 import com.msdoggirl.dglib.api.SkinSwapperAPI;
 import com.msdoggirl.cyberwareplus.config.VisualConfig;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.player.AbstractClientPlayer;
-import net.minecraft.world.level.Level;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
-import java.util.HashMap;
-import java.util.Map;
+import java.util.List;
 import java.util.UUID;
 
-import static com.msdoggirl.cyberwareplus.CustomizationMenu.CUSTOMIZATION_MENU_KEY;
+import com.msdoggirl.cyberwareplus.ui.CustomizationMenu;
+
+import static com.msdoggirl.cyberwareplus.CustomizationMenuKey.CUSTOMIZATION_MENU_KEY;
 
 @Mod.EventBusSubscriber(modid = "cyberwareplus", bus = Mod.EventBusSubscriber.Bus.FORGE, value = Dist.CLIENT)
 public class CyberwareSkinSwapper {
 
     private static final String TEXTURE_PATH_LIMBLESS = "textures/skins/empty_limbless.png";
-    public static final ResourceLocation GLOW_1_2 = new ResourceLocation("dglib","textures/skins/default_glow_1_2.png");
-    public static final ResourceLocation GLOW_1_3 = new ResourceLocation("dglib","textures/skins/default_glow_1_3.png");
-    public static final ResourceLocation GLOW_1_4 = new ResourceLocation("dglib","textures/skins/default_glow_1_4.png");
-    public static final ResourceLocation GLOW_1_5 = new ResourceLocation("dglib","textures/skins/default_glow_1_5.png");
-    public static final ResourceLocation GLOW_2_2 = new ResourceLocation("dglib","textures/skins/default_glow_2_2.png");
-    public static final ResourceLocation GLOW_2_3 = new ResourceLocation("dglib","textures/skins/default_glow_2_3.png");
-    public static final ResourceLocation GLOW_2_4 = new ResourceLocation("dglib","textures/skins/default_glow_2_4.png");
-    public static final ResourceLocation GLOW_2_5 = new ResourceLocation("dglib","textures/skins/default_glow_2_5.png");
-    private static boolean reChecked = false;
-    private static boolean wasReloaded = false;
-
-    private static int tickCounter = 0;
-    private static int tickCounter2 = 0;
+    private static final List<TextureOption> TEXTURE_OPTIONS = List.of(
+            new TextureOption("default", "Default"),
+            new TextureOption("create_style", "Create Style")
+    );
+    private static String activeTexture = "default";
+    private static int tickCounter;
     private static final int CHECK_INTERVAL = 20;
+    private static LocalPlayer previousPlayer;
+    static PlayerVisualState previousState;
 
-    // Track the current client level for world change detection
-    private static Level previousLevel = null;
+    public record TextureOption(String textureName, String displayName) {
+    }
 
-    public static boolean hadCyberEye = false;
-    public static boolean hadCyberHeart = false;
-    public static boolean hadCyberRightArm = false;
-    public static boolean hadCyberLeftArm = false;
-    public static boolean hadCyberRightLeg = false;
-    public static boolean hadCyberLeftLeg = false;
+    public static List<TextureOption> getTextureOptions() {
+        return TEXTURE_OPTIONS;
+    }
 
-    public static int headColor;
-    public static int bodyColor;
-    public static int rightArmColor;
-    public static int leftArmColor;
-    public static int rightLegColor;
-    public static int leftLegColor;
+    public static String getActiveTexture() {
+        return activeTexture;
+    }
 
-    // Per-player previous states for change detection
-    public static final Map<UUID, PlayerVisualState> previousStates = new HashMap<>();
+    public static void setActiveTexture(String textureName) {
+        activeTexture = textureName;
+    }
 
+    public static void reapplyLocalVisualState() {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.player == null) {
+            return;
+        }
+
+        PlayerVisualState state = ClientCyberwareData.getState(minecraft.player);
+        if (state == null) return;
+        applyVisualState(minecraft.player.getUUID(), state);
+    }
+
+    public static void openGlowCustomization() {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.player == null) {
+            return;
+        }
+
+        PlayerVisualState state = ClientCyberwareData.getState(minecraft.player);
+        if (state == null) return;
+        CyberwareGlow.glow(true, state);
+    }
 
     public static class PlayerVisualState {
         boolean syntheticSkin = false;
@@ -73,6 +82,7 @@ public class CyberwareSkinSwapper {
         boolean cyberLeftLeg = false;
         int eyeCount = 0;
         int eyeHeight = 0;
+        String style = "default";
 
 
 
@@ -93,7 +103,8 @@ public class CyberwareSkinSwapper {
                    cyberRightLeg == that.cyberRightLeg &&
                    cyberLeftLeg == that.cyberLeftLeg &&
                     eyeCount == that.eyeCount &&
-                    eyeHeight == that.eyeHeight;
+                    eyeHeight == that.eyeHeight &&
+                    style.equals(that.style);
         }
 
         @Override
@@ -104,7 +115,8 @@ public class CyberwareSkinSwapper {
                    Boolean.hashCode(humanLeftArm) ^ Boolean.hashCode(humanRightLeg) ^
                    Boolean.hashCode(humanLeftLeg) ^ Boolean.hashCode(cyberRightArm) ^
                    Boolean.hashCode(cyberLeftArm) ^ Boolean.hashCode(cyberRightLeg) ^
-                   Boolean.hashCode(cyberLeftLeg) ^ Integer.hashCode(eyeCount) ^ Integer.hashCode(eyeHeight);
+                   Boolean.hashCode(cyberLeftLeg) ^ Integer.hashCode(eyeCount) ^ Integer.hashCode(eyeHeight) ^
+                   style.hashCode();
         }
     }
 
@@ -113,108 +125,27 @@ public class CyberwareSkinSwapper {
         if (event.phase != TickEvent.Phase.END) return;
 
         Minecraft mc = Minecraft.getInstance();
-        if (mc.player == null || mc.level == null) {
-            previousStates.clear();
-            previousLevel = null;
-            reChecked = false;
-            wasReloaded = false;
-            ClientCyberwareData.clear();
-            //System.out.println("[Cyberware+] World Unloaded.");
-            return;
-        } else if (mc.level != previousLevel) {
-            //System.out.println("[Cyberware+] Level Changed. Reloading.");
-            previousLevel = mc.level;
-            previousStates.clear();
-            wasReloaded = true;
+        if (previousPlayer != mc.player) {
+            previousPlayer = mc.player;
+            previousState = null;
+            tickCounter = 0;
         }
-
-        if (!reChecked) {
-            tickCounter2++;
-            if (tickCounter2 > 400 && wasReloaded) {
-                previousStates.clear();
-                tickCounter2 = 0;
-                reChecked = true;
-                //System.out.println("[Cyberware+] Reloaded.");
-            }
+        if (mc.player == null || mc.level == null) return;
+        if (CUSTOMIZATION_MENU_KEY.consumeClick() && mc.screen == null) {
+            mc.setScreen(new CustomizationMenu());
         }
-
-        tickCounter++;
-        if (tickCounter < CHECK_INTERVAL) return;
+        if (++tickCounter < CHECK_INTERVAL) return;
         tickCounter = 0;
 
+        PlayerVisualState state = ClientCyberwareData.getState(mc.player);
+        if (state == null || state.equals(previousState)) return;
 
-        UUID uuid = mc.player.getUUID();
-
-        headColor = ColoredSkinGlowLayerAPI.getHeadColor(uuid);
-        bodyColor = ColoredSkinGlowLayerAPI.getBodyColor(uuid);
-        rightArmColor = ColoredSkinGlowLayerAPI.getRightArmColor(uuid);
-        leftArmColor = ColoredSkinGlowLayerAPI.getLeftArmColor(uuid);
-        rightLegColor = ColoredSkinGlowLayerAPI.getRightLegColor(uuid);
-        leftLegColor = ColoredSkinGlowLayerAPI.getLeftLegColor(uuid);
-
-
-        for (AbstractClientPlayer player : mc.level.players()) {
-
-            uuid = player.getUUID();
-            CyberwareSkinSwapper.PlayerVisualState newState = ClientCyberwareData.getState(uuid);
-            CyberwareSkinSwapper.PlayerVisualState oldState = previousStates.get(uuid);
-
-            if(oldState != null && player == mc.player) {
-                if(oldState.cyberEye) hadCyberEye = true;
-                if(oldState.cyberHeart) hadCyberHeart = true;
-                if(oldState.cyberRightArm) hadCyberRightArm = true;
-                if(oldState.cyberLeftArm) hadCyberLeftArm = true;
-                if(oldState.cyberRightLeg) hadCyberRightLeg = true;
-                if(oldState.cyberLeftLeg) hadCyberLeftLeg = true;
-            }
-
-
-            if (oldState == null || !oldState.equals(newState)) {
-
-
-                //applyVisualState(uuid, newState);
-
-                if(player == mc.player) {
-                    hadCyberEye = false;
-                    hadCyberHeart = false;
-                    hadCyberRightArm = false;
-                    hadCyberLeftArm = false;
-                    hadCyberRightLeg = false;
-                    hadCyberLeftLeg = false;
-                }
-                //System.out.println("[Cyberware+] Visual state applied");
-
-                previousStates.put(uuid, copyState(newState));
-                if (uuid.equals(mc.player.getUUID())) {
-                    newState.eyeCount = CyberwarePlusConfig.CLIENT.eyeCount.get();
-                    newState.eyeHeight = CyberwarePlusConfig.CLIENT.eyeHeight.get();
-                    NetworkHandler.INSTANCE.sendToServer(new SyncCyberwareC2S(
-                            newState.syntheticSkin, newState.cyberEye, newState.cyberHeart,
-                            newState.humanRightArm, newState.humanLeftArm, newState.humanRightLeg, newState.humanLeftLeg,
-                            newState.cyberRightArm, newState.cyberLeftArm, newState.cyberRightLeg, newState.cyberLeftLeg, newState.eyeCount, newState.eyeHeight
-                    ));
-                    System.out.println(uuid + " sent eye data. Height: " + newState.eyeHeight + " Count: " + newState.eyeCount);
-                }
-
-
-                applyVisualState(uuid, newState);
-                CyberwareGlow.glow(false, newState);
-            }
-
-            if (CUSTOMIZATION_MENU_KEY.consumeClick()) {
-                if (mc.player != null && mc.screen == null) {
-                    newState.eyeCount = CyberwarePlusConfig.CLIENT.eyeCount.get();
-                    newState.eyeHeight = CyberwarePlusConfig.CLIENT.eyeHeight.get();
-                    NetworkHandler.INSTANCE.sendToServer(new SyncCyberwareC2S(
-                            newState.syntheticSkin, newState.cyberEye, newState.cyberHeart,
-                            newState.humanRightArm, newState.humanLeftArm, newState.humanRightLeg, newState.humanLeftLeg,
-                            newState.cyberRightArm, newState.cyberLeftArm, newState.cyberRightLeg, newState.cyberLeftLeg, newState.eyeCount, newState.eyeHeight
-                    ));
-                    CyberwareGlow.glow(true, newState);
-                }
-            }
+        if (previousState == null || state.eyeCount != previousState.eyeCount
+                || state.eyeHeight != previousState.eyeHeight || !state.style.equals(previousState.style)) {
+            NetworkHandler.INSTANCE.sendToServer(new SyncCyberwareC2S(state.eyeCount, state.eyeHeight, state.style));
         }
-
+        applyVisualState(mc.player.getUUID(), state);
+        previousState = state;
     }
 
     public static void applyVisualState(UUID uuid, PlayerVisualState state) {
@@ -228,6 +159,7 @@ public class CyberwareSkinSwapper {
             SkinSwapperAPI.disableLeftArm(uuid);
             SkinSwapperAPI.disableRightLeg(uuid);
             SkinSwapperAPI.disableLeftLeg(uuid);
+            CyberwareGlow.glow(false, state);
             return;
         }
         applyCyberEye(state, uuid);
@@ -236,13 +168,14 @@ public class CyberwareSkinSwapper {
         applyCyberLeftArm(state, uuid);
         applyCyberRightLeg(state, uuid);
         applyCyberLeftLeg(state, uuid);
+        CyberwareGlow.glow(false, state);
 
 
     }
     public static void applyCyberEye(PlayerVisualState state, UUID uuid) {
         if (VisualConfig.showCyberEye() && state.cyberEye && !state.syntheticSkin) {
-            SkinSwapperAPI.enableHeadOverlay(uuid, VisualConfig.path(state.eyeHeight, state.eyeCount));
-            System.out.println("Fetched skin at "+ VisualConfig.path(state.eyeHeight, state.eyeCount) + " for " + uuid + ". Height: " + state.eyeHeight + " Count: " + state.eyeCount);
+            SkinSwapperAPI.enableHeadOverlay(uuid, VisualConfig.path(state.style, state.eyeHeight, state.eyeCount));
+            System.out.println("Fetched skin at "+ VisualConfig.path(state.style, state.eyeHeight, state.eyeCount) + " for " + uuid + ". Height: " + state.eyeHeight + " Count: " + state.eyeCount);
         } else {
             SkinSwapperAPI.disableHeadOverlay(uuid);
         }
@@ -250,27 +183,27 @@ public class CyberwareSkinSwapper {
 
     public static void applyCyberHeart(PlayerVisualState state, UUID uuid) {
         if (VisualConfig.showCyberHeart() && state.cyberHeart && !state.syntheticSkin) {
-            SkinSwapperAPI.enableBodyOverlay(uuid, VisualConfig.path(state.eyeHeight, state.eyeCount));
+            SkinSwapperAPI.enableBodyOverlay(uuid, VisualConfig.path(state.style, state.eyeHeight, state.eyeCount));
         } else {
             SkinSwapperAPI.disableBodyOverlay(uuid);
         }
     }
 
     public static void applyCyberRightArm(PlayerVisualState state, UUID uuid) {
-        if (state.humanRightArm || (state.cyberRightArm && state.syntheticSkin)) {
+        if (!VisualConfig.showCyberArms() || state.humanRightArm || (state.cyberRightArm && state.syntheticSkin)) {
             SkinSwapperAPI.disableRightArm(uuid);
         } else if (VisualConfig.showCyberArms() && state.cyberRightArm && !state.syntheticSkin) {
-            SkinSwapperAPI.enableRightArm(uuid, VisualConfig.path(state.eyeHeight, state.eyeCount));
+            SkinSwapperAPI.enableRightArm(uuid, VisualConfig.path(state.style, state.eyeHeight, state.eyeCount));
         } else if (!state.humanRightArm && !state.cyberRightArm) {
             SkinSwapperAPI.enableRightArm(uuid, TEXTURE_PATH_LIMBLESS);
         }
     }
 
     public static void applyCyberLeftArm(PlayerVisualState state, UUID uuid) {
-        if (state.humanLeftArm || (state.cyberLeftArm && state.syntheticSkin)) {
+        if (!VisualConfig.showCyberArms() || state.humanLeftArm || (state.cyberLeftArm && state.syntheticSkin)) {
             SkinSwapperAPI.disableLeftArm(uuid);
         } else if (VisualConfig.showCyberArms() && state.cyberLeftArm && !state.syntheticSkin) {
-            SkinSwapperAPI.enableLeftArm(uuid, VisualConfig.path(state.eyeHeight, state.eyeCount));
+            SkinSwapperAPI.enableLeftArm(uuid, VisualConfig.path(state.style, state.eyeHeight, state.eyeCount));
         } else if (!state.humanLeftArm && !state.cyberLeftArm)  {
             SkinSwapperAPI.enableLeftArm(uuid, TEXTURE_PATH_LIMBLESS);
         }
@@ -278,10 +211,10 @@ public class CyberwareSkinSwapper {
 
     public static void applyCyberRightLeg(PlayerVisualState state, UUID uuid) {
         // Right Leg
-        if (state.humanRightLeg || (state.cyberRightLeg && state.syntheticSkin)) {
+        if (!VisualConfig.showCyberLegs() || state.humanRightLeg || (state.cyberRightLeg && state.syntheticSkin)) {
             SkinSwapperAPI.disableRightLeg(uuid);
         } else if (VisualConfig.showCyberLegs() && state.cyberRightLeg && !state.syntheticSkin) {
-            SkinSwapperAPI.enableRightLeg(uuid, VisualConfig.path(state.eyeHeight, state.eyeCount));
+            SkinSwapperAPI.enableRightLeg(uuid, VisualConfig.path(state.style, state.eyeHeight, state.eyeCount));
         } else if (!state.humanRightLeg && !state.cyberRightLeg)  {
             SkinSwapperAPI.enableRightLeg(uuid, TEXTURE_PATH_LIMBLESS);
         }
@@ -289,31 +222,12 @@ public class CyberwareSkinSwapper {
 
     public static void applyCyberLeftLeg(PlayerVisualState state, UUID uuid) {
         // Left Leg
-        if (state.humanLeftLeg || (state.cyberLeftLeg && state.syntheticSkin)) {
+        if (!VisualConfig.showCyberLegs() || state.humanLeftLeg || (state.cyberLeftLeg && state.syntheticSkin)) {
             SkinSwapperAPI.disableLeftLeg(uuid);
         } else if (VisualConfig.showCyberLegs() &&  state.cyberLeftLeg && !state.syntheticSkin) {
-            SkinSwapperAPI.enableLeftLeg(uuid, VisualConfig.path(state.eyeHeight, state.eyeCount));
+            SkinSwapperAPI.enableLeftLeg(uuid, VisualConfig.path(state.style, state.eyeHeight, state.eyeCount));
         }  else if (!state.humanLeftLeg && !state.cyberLeftLeg) {
             SkinSwapperAPI.enableLeftLeg(uuid, TEXTURE_PATH_LIMBLESS);
         }
-    }
-
-
-    private static PlayerVisualState copyState(PlayerVisualState original) {
-        PlayerVisualState copy = new PlayerVisualState();
-        copy.syntheticSkin   = original.syntheticSkin;
-        copy.cyberEye        = original.cyberEye;
-        copy.cyberHeart      = original.cyberHeart;
-        copy.humanRightArm   = original.humanRightArm;
-        copy.humanLeftArm    = original.humanLeftArm;
-        copy.humanRightLeg   = original.humanRightLeg;
-        copy.humanLeftLeg    = original.humanLeftLeg;
-        copy.cyberRightArm   = original.cyberRightArm;
-        copy.cyberLeftArm    = original.cyberLeftArm;
-        copy.cyberRightLeg   = original.cyberRightLeg;
-        copy.cyberLeftLeg    = original.cyberLeftLeg;
-        copy.eyeHeight = original.eyeHeight;
-        copy.eyeCount = original.eyeCount;
-        return copy;
     }
 }

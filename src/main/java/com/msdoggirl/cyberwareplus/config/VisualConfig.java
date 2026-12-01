@@ -1,6 +1,6 @@
 package com.msdoggirl.cyberwareplus.config;
 
-import com.msdoggirl.cyberwareplus.config.CyberwarePlusConfig;
+import net.minecraft.resources.ResourceLocation;
 
 public class VisualConfig {
 
@@ -21,12 +21,14 @@ public class VisualConfig {
         return anyVisualsEnabled() && CyberwarePlusConfig.CLIENT.showCyberArms.get();
     }
 
-    public static String path(int height, int count) {
-        return "textures/skins/default_" + height + "_" + count + ".png";
+    public static String path(String style, int height, int count) {
+        return "textures/skins/" + ("create_style".equals(style) ? "create_style" : "default") + "_" + height + "_" + count + ".png";
     }
 
-    public static String glowPath(int height, int count) {
-        return "textures/skins/default_glow_" + height + "_" + count + ".png";
+    public static ResourceLocation glowMask(String style, int height, int count) {
+        String mask = "create_style".equals(style) ? "create_style_glow_" + height + "_" + count
+                : "default_glow_" + count + "_" + height;
+        return ResourceLocation.fromNamespaceAndPath("dglib", "textures/skins/" + mask + ".png");
     }
 
 

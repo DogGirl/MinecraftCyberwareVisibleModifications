@@ -1,95 +1,33 @@
-
 package com.msdoggirl.cyberwareplus;
 
+import com.msdoggirl.cyberwareplus.capability.CapabilityHandler;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraftforge.network.NetworkEvent;
-import net.minecraftforge.network.PacketDistributor;
 
 import java.util.function.Supplier;
 
-public class SyncCyberwareC2S {
-    public final boolean syntheticSkin;
-    public final boolean cyberEye;
-    public final boolean cyberHeart;
-    public final boolean humanRightArm;
-    public final boolean humanLeftArm;
-    public final boolean humanRightLeg;
-    public final boolean humanLeftLeg;
-    public final boolean cyberRightArm;
-    public final boolean cyberLeftArm;
-    public final boolean cyberRightLeg;
-    public final boolean cyberLeftLeg;
-    public final int eyeCount;
-    public final int eyeHeight;
-
-    public SyncCyberwareC2S(boolean syntheticSkin, boolean cyberEye, boolean cyberHeart,
-                            boolean humanRightArm, boolean humanLeftArm, boolean humanRightLeg, boolean humanLeftLeg,
-                            boolean cyberRightArm, boolean cyberLeftArm, boolean cyberRightLeg, boolean cyberLeftLeg, int eyeCount, int eyeHeight) {
-        this.syntheticSkin = syntheticSkin;
-        this.cyberEye = cyberEye;
-        this.cyberHeart = cyberHeart;
-        this.humanRightArm = humanRightArm;
-        this.humanLeftArm = humanLeftArm;
-        this.humanRightLeg = humanRightLeg;
-        this.humanLeftLeg = humanLeftLeg;
-        this.cyberRightArm = cyberRightArm;
-        this.cyberLeftArm = cyberLeftArm;
-        this.cyberRightLeg = cyberRightLeg;
-        this.cyberLeftLeg = cyberLeftLeg;
-        this.eyeCount = eyeCount;
-        this.eyeHeight = eyeHeight;
+record SyncCyberwareC2S(int eyeCount, int eyeHeight, String style) {
+    static void encode(SyncCyberwareC2S msg, FriendlyByteBuf buf) {
+        buf.writeVarInt(msg.eyeCount);
+        buf.writeVarInt(msg.eyeHeight);
+        buf.writeUtf(msg.style, 32);
     }
 
-    public static void encode(SyncCyberwareC2S msg, FriendlyByteBuf buf) {
-        buf.writeBoolean(msg.syntheticSkin);
-        buf.writeBoolean(msg.cyberEye);
-        buf.writeBoolean(msg.cyberHeart);
-        buf.writeBoolean(msg.humanRightArm);
-        buf.writeBoolean(msg.humanLeftArm);
-        buf.writeBoolean(msg.humanRightLeg);
-        buf.writeBoolean(msg.humanLeftLeg);
-        buf.writeBoolean(msg.cyberRightArm);
-        buf.writeBoolean(msg.cyberLeftArm);
-        buf.writeBoolean(msg.cyberRightLeg);
-        buf.writeBoolean(msg.cyberLeftLeg);
-        buf.writeInt(msg.eyeCount);
-        buf.writeInt(msg.eyeHeight);
+    static SyncCyberwareC2S decode(FriendlyByteBuf buf) {
+        return new SyncCyberwareC2S(buf.readVarInt(), buf.readVarInt(), buf.readUtf(32));
     }
 
-    public static SyncCyberwareC2S decode(FriendlyByteBuf buf) {
-        return new SyncCyberwareC2S(
-                buf.readBoolean(), buf.readBoolean(), buf.readBoolean(),
-                buf.readBoolean(), buf.readBoolean(), buf.readBoolean(), buf.readBoolean(),
-                buf.readBoolean(), buf.readBoolean(), buf.readBoolean(), buf.readBoolean(), buf.readInt(), buf.readInt()
-        );
-    }
-
-    public static void handle(SyncCyberwareC2S msg, Supplier<NetworkEvent.Context> sup) {
-        NetworkEvent.Context ctx = sup.get();
-        ctx.enqueueWork(() -> {
-            if (ctx.getSender() == null) return;
-            CyberwareSkinSwapper.PlayerVisualState state = new CyberwareSkinSwapper.PlayerVisualState();
-            state.syntheticSkin = msg.syntheticSkin;
-            state.cyberEye = msg.cyberEye;
-            state.cyberHeart = msg.cyberHeart;
-            state.humanRightArm = msg.humanRightArm;
-            state.humanLeftArm = msg.humanLeftArm;
-            state.humanRightLeg = msg.humanRightLeg;
-            state.humanLeftLeg = msg.humanLeftLeg;
-            state.cyberRightArm = msg.cyberRightArm;
-            state.cyberLeftArm = msg.cyberLeftArm;
-            state.cyberRightLeg = msg.cyberRightLeg;
-            state.cyberLeftLeg = msg.cyberLeftLeg;
-            state.eyeCount = msg.eyeCount;
-            state.eyeHeight = msg.eyeHeight;
-            ServerCyberwareData.get().setState(ctx.getSender().getUUID(), state);
-            System.out.println("Sent to server - Height: " + state.eyeHeight + ", Count: " + state.eyeCount);
-            NetworkHandler.INSTANCE.send(PacketDistributor.TRACKING_ENTITY.with(() -> ctx.getSender()),
-                    new SyncCyberwareS2C(ctx.getSender().getUUID(), state.syntheticSkin, state.cyberEye, state.cyberHeart,
-                            state.humanRightArm, state.humanLeftArm, state.humanRightLeg, state.humanLeftLeg,
-                            state.cyberRightArm, state.cyberLeftArm, state.cyberRightLeg, state.cyberLeftLeg, state.eyeCount, state.eyeHeight));
-        });
-
-        ctx.setPacketHandled(true);
+    static void handle(SyncCyberwareC2S msg, Supplier<NetworkEvent.Context> supplier) {
+        var context = supplier.get();
+        var sender = context.getSender();
+        if (sender != null && msg.eyeCount >= 1 && msg.eyeCount <= 2 && msg.eyeHeight >= 2 && msg.eyeHeight <= 5
+                && ("default".equals(msg.style) || "create_style".equals(msg.style))) {
+            context.enqueueWork(() -> sender.getCapability(CapabilityHandler.CUSTOMIZATION_CAPABILITY).ifPresent(data -> {
+                data.setEyeCount(msg.eyeCount);
+                data.setEyeHeight(msg.eyeHeight);
+                data.setStyle(msg.style);
+            }));
+        }
+        context.setPacketHandled(true);
     }
 }

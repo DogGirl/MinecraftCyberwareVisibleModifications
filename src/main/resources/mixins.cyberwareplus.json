@@ -4,14 +4,13 @@
   "package": "com.msdoggirl.cyberwareplus.mixin",
   "compatibilityLevel": "JAVA_17",
   "refmap": "mixins.cyberwareplus.refmap.json",
-  "mixins": [
-    "CyberwarePlayerLayerMixin"
-  ],
+  "mixins": ["CyberwareSyncOwnerMixin"],
   "client": [
-    "CyberwarePlayerLayerMixin"
+    "CyberwarePlayerLayerMixin", "ClientCyberwareSyncMixin", "CyberwareLimbVisibilityMixin"
   ],
   "injectors": {
     "defaultRequire": 1
   },
   "verbose": true
 }
+

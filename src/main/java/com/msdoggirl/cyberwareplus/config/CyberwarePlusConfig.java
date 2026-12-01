@@ -30,8 +30,8 @@ public class CyberwarePlusConfig {
         public final ForgeConfigSpec.BooleanValue showCyberHeart;
         public final ForgeConfigSpec.BooleanValue showCyberArms;
         public final ForgeConfigSpec.BooleanValue showCyberLegs;
-        public final ForgeConfigSpec.ConfigValue<Integer> eyeCount;
-        public final ForgeConfigSpec.ConfigValue<Integer> eyeHeight;
+        public final ForgeConfigSpec.IntValue eyeCount;
+        public final ForgeConfigSpec.IntValue eyeHeight;
         // Glow toggle (affects only client-side glow layer)
         public final ForgeConfigSpec.BooleanValue enableGlow;
 
@@ -67,11 +67,11 @@ public class CyberwarePlusConfig {
 
             eyeHeight =  builder
                     .comment("Enable glowing cyberware parts")
-                    .define("eyeHeight", 2);
+                    .defineInRange("eyeHeight", 2, 2, 5);
 
             eyeCount = builder
                     .comment("Enable glowing cyberware parts")
-                    .define("eyeCount", 2);
+                    .defineInRange("eyeCount", 2, 1, 2);
 
             builder.pop();
 
